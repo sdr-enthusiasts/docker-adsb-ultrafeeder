@@ -43,6 +43,12 @@ fi
 
 # Build the readsb command line based on options
 READSB_BIN="/usr/local/bin/readsb"
+if /lib64/ld-linux-x86-64.so.2 --help | grep -qs "x86-64-v3.*supported"; then
+    READSB_BIN="/usr/local/bin/x86-64-v3/readsb"
+fi
+if [[ -n "$READSB_BIN_PATH" ]]; then
+    READSB_BIN="$READSB_BIN_PATH"
+fi
 
 READSB_CMD=("--net")
 READSB_CMD+=("--quiet")
