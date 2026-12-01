@@ -53,7 +53,7 @@ jobs:
           git config --global user.email "noreply@github.com"
           git config --global user.name "github[bot]"
 
-      - uses: fredsystems/flake-update-action@76d4f6b1d4d924c9ff073075b685d96474fb87f2 # v3.0.4
+      - uses: fredsystems/flake-update-action@faf70d1ee4f5f5405a2d190a41d6be5989708743 # v3.1.0
         with:
           dependency: ${{ matrix.flake }}
           pull-request-token: ${{ secrets.PAT }}
