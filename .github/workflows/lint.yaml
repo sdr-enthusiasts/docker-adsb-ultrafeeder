@@ -20,6 +20,10 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32
         with:
           nix_path: nixpkgs=channel:nixos-unstable
+          # Tools pre-commit-checks builds itself, e.g. its patched hadolint.
+          extra_nix_config: |
+            extra-substituters = https://fredsystems.cachix.org
+            extra-trusted-public-keys = fredsystems.cachix.org-1:XeBBi2vhK7BV9Wez1VIJx2uSYNRsHdjGBQbjssp+/wk=
 
       - name: Run flake pre-commit hooks
         env:
