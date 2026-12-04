@@ -31,18 +31,8 @@
           src = ./.;
 
           # ── Feature toggles ─────────────────────────────
-          check_rust = false;
           check_docker = true;
-          check_python = false;
 
-          # Rust-specific knobs (safe to leave here)
-          enableXtask = false;
-
-          # Python-specific knobs (safe to leave here)
-          python = {
-            enableBlack = true;
-            enableFlake8 = true;
-          };
         };
       });
 
@@ -59,17 +49,13 @@
           default = pkgs.mkShell {
             buildInputs =
               chk.enabledPackages
-              ++ (chk.passthru.devPackages or [ ])
               ++ (with pkgs; [
-                pre-commit
                 check-jsonschema
                 codespell
                 typos
                 nixfmt
                 markdownlint-cli2
               ]);
-
-            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (chk.passthru.libPath or [ ]);
 
             shellHook = ''
               ${chk.shellHook}
