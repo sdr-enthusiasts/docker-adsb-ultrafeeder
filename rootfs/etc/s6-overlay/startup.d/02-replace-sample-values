@@ -1,0 +1,127 @@
+#!/command/with-contenv bash
+# shellcheck shell=bash
+
+#---------------------------------------------------------------------------------------------
+# Copyright (C) 2023-2026, Ramon F. Kolb (kx1t) and contributors
+#
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the
+# Free Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+# or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along with this program.
+# If not, see <https://www.gnu.org/licenses/>.
+#---------------------------------------------------------------------------------------------
+
+# The sample .env has UUID XXXXXXXX-... and feeder name my_feeder_name. Stations that never
+# changed them can't be told apart by the aggregators, and their MLAT clients disconnect each
+# other. Never send those values, or any other invalid UUID: replace them (and only them) with
+# a random UUID and a name made from the nearest town. Both are saved, so the station keeps
+# them. If they can't be replaced, stop the container.
+
+# "uuid=" also takes the usual words for "off", see chk_disabled in /scripts/common
+UUID_OK='^(\{?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\}?|0|false|off|disabled?|no|n|never|not|nope|unset|)$'
+SAMPLE_NAME='my_feeder_name'
+ENVDIR="${S6_ENVDIR:-/run/s6/container_environment}"
+SAVE_DIR="${SAMPLE_VALUES_DIR:-/var/globe_history}"
+SAVE_FILE="$SAVE_DIR/generated-identity"
+CONFIG_VARS=(ULTRAFEEDER_CONFIG ULTRAFEEDER_NET_CONNECTOR MLAT_CONFIG READSB_NET_CONNECTOR)
+
+function bad_uuid() {
+    local v="${1//[[:space:]\"\']/}"
+    v="${v,,}"
+    [[ ! "$v" =~ $UUID_OK || "$v" =~ ^\{?0{8}-?0{4}-?0{4}-?0{4}-?0{12}\}?$ ]]
+}
+
+# mlat-client's service turns spaces into underscores
+function bad_name() {
+    local v="${1//[\"\']/}"
+    v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+    v="${v,,}"
+    [[ "${v//[ -]/_}" == "$SAMPLE_NAME" ]]
+}
+
+# Print a config string with its bad uuid= and name= values replaced by $2 and $3.
+function fix_config() {
+    local out="" rest="$1" part sep key value
+    while [[ -n "$rest" ]]; do
+        part="${rest%%[,;]*}"
+        rest="${rest:${#part}}"
+        sep="${rest:0:1}"
+        rest="${rest:1}"
+        key="${part%%=*}="
+        value="${part#*=}"
+        case "$(tr -d '[:space:]' <<< "${key,,}")" in
+            uuid=) if bad_uuid "$value"; then part="$key$2"; fi ;;
+            name=) if bad_name "$value"; then part="$key$3"; fi ;;
+        esac
+        out+="$part$sep"
+    done
+    printf '%s' "$out"
+}
+
+need_uuid=false
+need_name=false
+bad_uuid "$UUID" && need_uuid=true
+bad_name "$MLAT_USER" && need_name=true
+for var in "${CONFIG_VARS[@]}"; do
+    [[ "$(fix_config "${!var}" "<new>" "")" == *"=<new>"* ]] && need_uuid=true
+    [[ "$(fix_config "${!var}" "" "<new>")" == *"=<new>"* ]] && need_name=true
+done
+if ! $need_uuid && ! $need_name; then exit 0; fi
+
+saved_uuid=""
+saved_name=""
+if [[ -f "$SAVE_FILE" ]]; then
+    saved_uuid="$(sed -n 's/^UUID=//p' "$SAVE_FILE" | grep -xE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' | head -1)"
+    saved_name="$(sed -n 's/^NAME=//p' "$SAVE_FILE" | grep -xE '[A-Za-z0-9_-]{3,40}' | head -1)"
+fi
+
+# "Town-CC" for the station's position, or nothing. One request per installation (the result
+# is saved), with the position rounded to about 1 km.
+function place_name() {
+    local lat="${LAT:-$READSB_LAT}" lon="${LONG:-$READSB_LON}" num='^-?[0-9]+(\.[0-9]+)?$' json
+    [[ "$lat" =~ $num && "$lon" =~ $num ]] || return 0
+    json="$(curl -fsS --max-time 10 --get "https://nominatim.openstreetmap.org/reverse" \
+        -A "docker-adsb-ultrafeeder (https://github.com/sdr-enthusiasts/docker-adsb-ultrafeeder)" \
+        --data-urlencode "lat=$(LC_ALL=C printf '%.2f' "$lat")" --data-urlencode "lon=$(LC_ALL=C printf '%.2f' "$lon")" \
+        -d format=jsonv2 -d zoom=10 -d accept-language=en 2>/dev/null)" || return 0
+    jq -r '.address // {} | [(.city // .town // .village // .municipality // .county // .state), (.country_code // "" | ascii_upcase)]
+           | map(select(. != null and . != "")) | join("-")' <<< "$json" 2>/dev/null \
+        | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null | tr -cs 'A-Za-z0-9\n' '-' | sed -E 's/^-+|-+$//g' | cut -c1-34
+}
+
+new_uuid="${saved_uuid:-$(cat /proc/sys/kernel/random/uuid)}"
+new_name="$saved_name"
+if $need_name && [[ -z "$new_name" ]]; then
+    place="$(place_name)"
+    [[ -n "$place" ]] && echo "Place name from OpenStreetMap Nominatim, (c) OpenStreetMap contributors (https://osm.org/copyright)"
+    new_name="${place:-feeder}-$(( RANDOM % 9000 + 1000 ))"
+fi
+
+if mkdir -p "$SAVE_DIR" && printf 'UUID=%s\nNAME=%s\n' "$new_uuid" "$new_name" > "$SAVE_FILE.tmp" && mv -f "$SAVE_FILE.tmp" "$SAVE_FILE"; then
+    grep -q " $SAVE_DIR " /proc/mounts || echo "[WARNING] $SAVE_DIR is not a volume: these values will change when the container is recreated."
+else
+    echo "[WARNING] Could not save $SAVE_FILE: these values will change at the next start."
+fi
+
+# Services started after this read their environment from $ENVDIR.
+function set_env() {
+    printf '%s' "$2" > "$ENVDIR/$1" && return
+    echo "[ERROR] $1 has a sample or invalid value that could not be replaced. Correct it in your configuration. The container will now stop."
+    exit 78 # EX_CONFIG, see /etc/s6-overlay/scripts/startup
+}
+if bad_uuid "$UUID"; then set_env UUID "$new_uuid"; fi
+if bad_name "$MLAT_USER"; then set_env MLAT_USER "$new_name"; fi
+for var in "${CONFIG_VARS[@]}"; do
+    value="$(fix_config "${!var}" "$new_uuid" "$new_name")"
+    [[ "$value" == "${!var}" ]] || set_env "$var" "$value"
+done
+
+if $need_uuid; then echo "[WARNING] A UUID was invalid or still the sample value XXXXXXXX-...: using $new_uuid"; fi
+if $need_name; then echo "[WARNING] The feeder name was still the sample value $SAMPLE_NAME: using $new_name"; fi
+echo "[WARNING] To choose your own, set FEEDER_NAME and MULTIFEEDER_UUID in .env (MLAT_USER and UUID in docker-compose.yml)."
