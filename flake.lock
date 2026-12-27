@@ -115,11 +115,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797574479,
-        "narHash": "sha256-ZQtkOVSkiUBt8o7rQj/XHV2ySFccvkFwVilBs7uvbu4=",
+        "lastModified": 1798143191,
+        "narHash": "sha256-AMtS1x2Om57Ld8FOp3C7zlMhmJw2h0ULy7pCQ/GHNDc=",
         "owner": "FredSystems",
         "repo": "pre-commit-checks",
-        "rev": "ec3c3293053094d13e676bd053a3461eb4068996",
+        "rev": "723ed9ae7204be355c970ad0e504bb3ecaf41b2b",
         "type": "github"
       },
       "original": {
@@ -139,11 +139,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797495327,
-        "narHash": "sha256-iaVY4RPGul5aSYu0UtdPH+7OBt6kWplOWlSSPeeyqc0=",
+        "lastModified": 1798141607,
+        "narHash": "sha256-+iYIytyKcriYO5+NlCPa9pNllYLcE+hQg0rSODPBGrI=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "d7247da512f137bc56f529511a0fea50ec0b37b3",
+        "rev": "d4c16057e15ae2f8bb7111d065bdbb6cd50dfae3",
         "type": "github"
       },
       "original": {
