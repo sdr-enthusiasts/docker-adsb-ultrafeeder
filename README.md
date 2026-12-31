@@ -102,6 +102,12 @@ wget https://raw.githubusercontent.com/sdr-enthusiasts/docker-adsb-ultrafeeder/m
 wget https://raw.githubusercontent.com/sdr-enthusiasts/docker-adsb-ultrafeeder/main/.env
 ```
 
+Next, run this script. It asks for a feeder name and puts new, unique UUIDs in `.env`. Every station needs its own: aggregators can't tell stations apart if they share the sample values.
+
+```bash
+bash <(wget -qO - https://raw.githubusercontent.com/sdr-enthusiasts/docker-adsb-ultrafeeder/main/setup-env.sh)
+```
+
 Then edit the `docker-compose.yml` and `.env` files and make any changes as needed. Please configure ALL variables in `.env`:
 
 ```bash
